@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "name": "acp",
+  "description": "Run ACP coding agents (Antigravity, Command Code, Mistral Vibe) as an Archon provider",
+  "executable": "archon-provider-acp",
+  "compatibility": { "archon": ">=0.18.0" }
+}

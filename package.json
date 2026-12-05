@@ -1,0 +1,28 @@
+{
+  "name": "archon-provider-acp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Archon provider plugin that runs Agent Client Protocol coding agents",
+  "bin": {
+    "archon-provider-acp": "./dist/archon-provider-acp-linux-x64"
+  },
+  "workspaces": [
+    "vendor/provider-contract"
+  ],
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "smoke": "bun run scripts/smoke-real.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "1.7.0",
+    "@archon/provider-contract": "workspace:*",
+    "ajv": "^8.17.1"
+  },
+  "devDependencies": {
+    "bun-types": "^1.2.0",
+    "typescript": "^5.6.0"
+  }
+}
