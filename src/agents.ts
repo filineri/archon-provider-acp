@@ -2,7 +2,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { delimiter, join } from 'node:path';
 
-export type AgentId = 'agy' | 'goat' | 'vibe';
+export type AgentId = 'agy' | 'goat' | 'vibe' | 'opencode';
 
 export interface AgentSpec {
   id: AgentId;
@@ -34,6 +34,13 @@ export const AGENTS: Record<AgentId, AgentSpec> = {
     fallback: '/home/ta-pilot/.local/bin/vibe-acp',
     label: 'Mistral Vibe',
   },
+  opencode: {
+    id: 'opencode',
+    command: 'opencode',
+    args: ['acp'],
+    fallback: '/home/ta-pilot/ta-factory-tools-20261203/opencode/bin/opencode',
+    label: 'OpenCode',
+  },
 };
 
 export const AGENT_IDS = Object.keys(AGENTS) as AgentId[];
@@ -53,14 +60,14 @@ export interface ParsedModel {
 export function parseModel(model: string | undefined): ParsedModel {
   const trimmed = model?.trim();
   if (!trimmed) {
-    throw new MisconfiguredError('acp: run config "model" is required (agy, goat, vibe, or <agent>/<model-id>)');
+    throw new MisconfiguredError('acp: run config "model" is required (agy, goat, vibe, opencode, or <agent>/<model-id>)');
   }
   const slash = trimmed.indexOf('/');
   const agent = slash === -1 ? trimmed : trimmed.slice(0, slash);
   const modelId = slash === -1 ? undefined : trimmed.slice(slash + 1) || undefined;
   if (!Object.hasOwn(AGENTS, agent)) {
     throw new MisconfiguredError(
-      `acp: unknown agent "${agent}" in model "${trimmed}" (expected agy, goat or vibe)`
+      `acp: unknown agent "${agent}" in model "${trimmed}" (expected agy, goat, vibe or opencode)`
     );
   }
   return { agent: agent as AgentId, modelId };
@@ -123,6 +130,8 @@ export interface AgentCommand {
   command: string;
   args: string[];
   spec: AgentSpec;
+  /** Extra environment for the agent process (e.g. the OpenCode model id). */
+  env?: Record<string, string>;
 }
 
 /** Build the spawn command for a parsed model, resolving the executable through PATH. */
@@ -140,6 +149,10 @@ export function buildAgentCommand(
   const args = [...spec.args];
   if (parsed.agent === 'agy' && parsed.modelId && supportsModelFlag(executable, env)) {
     args.push('--model', parsed.modelId);
+  }
+  // OpenCode reads its model from config; ~/.config/opencode/opencode.jsonc maps "model" to {env:OPENCODE_MODEL}.
+  if (parsed.agent === 'opencode' && parsed.modelId) {
+    return { command: executable, args, spec, env: { OPENCODE_MODEL: parsed.modelId } };
   }
   return { command: executable, args, spec };
 }

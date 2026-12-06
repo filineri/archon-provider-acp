@@ -190,9 +190,9 @@ describe('ACP provider', () => {
     expect(JSON.stringify(checks)).not.toContain('selected');
   });
 
-  test('listModels lists the three agents', async () => {
+  test('listModels lists the four agents', async () => {
     const models = await provider.listModels({ signal: new AbortController().signal });
-    expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe']);
+    expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
   });
 });
 
@@ -221,5 +221,19 @@ describe('provider conformance (in process)', () => {
       ],
     });
     expect(failures).toEqual([]);
+  });
+});
+
+describe('opencode agent', () => {
+  test('parses opencode/<provider>/<model> and passes the model through OPENCODE_MODEL', async () => {
+    const { parseModel, buildAgentCommand } = await import('../src/agents');
+    const parsed = parseModel('opencode/opencode/some-model-free');
+    expect(parsed).toEqual({ agent: 'opencode', modelId: 'opencode/some-model-free' });
+    const dir = (await import('node:fs')).mkdtempSync('/tmp/oc-');
+    const bin = `${dir}/opencode`;
+    (await import('node:fs')).writeFileSync(bin, '#!/bin/sh\n', { mode: 0o755 });
+    const cmd = buildAgentCommand(parsed, { PATH: dir });
+    expect(cmd.args).toEqual(['acp']);
+    expect(cmd.env).toEqual({ OPENCODE_MODEL: 'opencode/some-model-free' });
   });
 });
