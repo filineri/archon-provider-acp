@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { runProviderConformance } from '@archon/provider-contract/conformance';
 import type { ProviderChunk } from '@archon/provider-contract';
 import { AcpProvider } from '../src/provider';
+import { resolveSessionModel } from '../src/agents';
 import { createFakeAgentEnvironment, tempDir, type FakeAgentEnvironment } from './helpers';
 
 const schema = {
@@ -235,5 +236,27 @@ describe('opencode agent', () => {
     const cmd = buildAgentCommand(parsed, { PATH: dir });
     expect(cmd.args).toEqual(['acp']);
     expect(cmd.env).toEqual({ OPENCODE_MODEL: 'opencode/some-model-free' });
+  });
+});
+
+describe('agy model selection over ACP', () => {
+  const offered = {
+    sessionId: 's',
+    models: {
+      availableModels: [
+        { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+        { modelId: 'claude-sonnet-5-5-medium', name: 'Claude Sonnet 5.5 (Medium)' },
+      ],
+      currentModelId: 'gemini-4-neon-high',
+    },
+  };
+  test('resolves a display name to the session model id', () => {
+    expect(resolveSessionModel('Claude Sonnet 5.5 (Medium)', offered)).toBe('claude-sonnet-5-5-medium');
+  });
+  test('accepts the model id itself', () => {
+    expect(resolveSessionModel('claude-sonnet-5-5-medium', offered)).toBe('claude-sonnet-5-5-medium');
+  });
+  test('fails closed when the model is not offered instead of running the default', () => {
+    expect(() => resolveSessionModel('Claude Opus 9', offered)).toThrow(/not offered/);
   });
 });

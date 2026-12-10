@@ -17,6 +17,7 @@ import {
   buildAgentCommand,
   parseModel,
   resolveAgentExecutable,
+  resolveSessionModel,
   type AgentId,
 } from './agents';
 import {
@@ -123,6 +124,7 @@ class AcpTurn {
       prompt: string;
       schema?: Record<string, unknown>;
       idleTimeoutMs: number;
+      sessionModel?: string;
     }
   ) {}
 
@@ -177,6 +179,12 @@ class AcpTurn {
       }
       this.sessionId = sessionId;
       if (this.cancelled) return;
+
+      if (this.options.sessionModel) {
+        const modelId = resolveSessionModel(this.options.sessionModel, created);
+        await client.request('session/set_model', { sessionId, modelId }, SESSION_NEW_TIMEOUT_MS);
+        if (this.cancelled) return;
+      }
 
       const response = asRecord(
         await client.request('session/prompt', {
@@ -505,7 +513,7 @@ export class AcpProvider implements IAgentProvider {
     _resumeSessionId?: string,
     options?: SendQueryOptions
   ): AsyncGenerator<ProviderChunk> {
-    let command: { command: string; args: string[]; env?: Record<string, string> };
+    let command: { command: string; args: string[]; env?: Record<string, string>; sessionModel?: string };
     try {
       const parsed = parseModel(options?.model);
       command = buildAgentCommand(parsed, this.env);
@@ -525,6 +533,7 @@ export class AcpProvider implements IAgentProvider {
       prompt: text,
       schema,
       idleTimeoutMs: this.idleTimeoutMs,
+      sessionModel: command.sessionModel,
     });
 
     const signal = options?.abortSignal;

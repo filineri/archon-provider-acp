@@ -132,6 +132,11 @@ export interface AgentCommand {
   spec: AgentSpec;
   /** Extra environment for the agent process (e.g. the OpenCode model id). */
   env?: Record<string, string>;
+  /**
+   * Model to select over ACP after session/new (agy has no `acp --model` flag: without this the
+   * requested model is silently dropped and agy runs its default Gemini model).
+   */
+  sessionModel?: string;
 }
 
 /** Build the spawn command for a parsed model, resolving the executable through PATH. */
@@ -147,12 +152,35 @@ export function buildAgentCommand(
     );
   }
   const args = [...spec.args];
-  if (parsed.agent === 'agy' && parsed.modelId && supportsModelFlag(executable, env)) {
-    args.push('--model', parsed.modelId);
+  let sessionModel: string | undefined;
+  if (parsed.agent === 'agy' && parsed.modelId) {
+    if (supportsModelFlag(executable, env)) args.push('--model', parsed.modelId);
+    else sessionModel = parsed.modelId;
   }
   // OpenCode reads its model from config; ~/.config/opencode/opencode.jsonc maps "model" to {env:OPENCODE_MODEL}.
   if (parsed.agent === 'opencode' && parsed.modelId) {
     return { command: executable, args, spec, env: { OPENCODE_MODEL: parsed.modelId } };
   }
-  return { command: executable, args, spec };
+  return sessionModel ? { command: executable, args, spec, sessionModel } : { command: executable, args, spec };
+}
+
+/**
+ * Resolve a requested agy model (id such as "claude-sonnet-5-5-medium" or display name such as
+ * "Claude Sonnet 5.5 (Medium)") against the models a session/new response offers. Fails closed:
+ * running the agent's default model instead of the one asked for spends the wrong quota.
+ */
+export function resolveSessionModel(requested: string, sessionNew: unknown): string {
+  const models = (sessionNew as { models?: { availableModels?: unknown } } | undefined)?.models?.availableModels;
+  const list = Array.isArray(models) ? (models as Array<{ modelId?: unknown; name?: unknown }>) : [];
+  const want = requested.trim().toLowerCase();
+  const hit = list.find(
+    m =>
+      typeof m?.modelId === 'string' &&
+      (m.modelId.toLowerCase() === want || (typeof m.name === 'string' && m.name.toLowerCase() === want))
+  );
+  if (!hit) {
+    const offered = list.map(m => String(m?.name ?? m?.modelId)).join(', ') || 'none';
+    throw new MisconfiguredError(`acp: agy model "${requested}" is not offered by this session (available: ${offered})`);
+  }
+  return hit.modelId as string;
 }
