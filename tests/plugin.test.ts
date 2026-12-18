@@ -52,7 +52,7 @@ describe('compiled plugin over stdio', () => {
     expect(client.getType()).toBe('acp');
     expect(client.descriptor.protocol).toBe(PROVIDER_PLUGIN_PROTOCOL);
     const models = await client.listModels({ signal: new AbortController().signal });
-    expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe']);
+    expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
     const { checks } = await client.diagnose({ signal: new AbortController().signal });
     expect(checks.every(check => check.status === 'ok')).toBe(true);
   });

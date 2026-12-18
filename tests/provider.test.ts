@@ -186,7 +186,7 @@ describe('ACP provider', () => {
 
   test('diagnose checks each agent without starting a session', async () => {
     const { checks } = await provider.diagnose({ signal: new AbortController().signal });
-    expect(checks.map(check => check.id)).toEqual(['agent-agy', 'agent-goat', 'agent-vibe']);
+    expect(checks.map(check => check.id)).toEqual(['agent-agy', 'agent-goat', 'agent-vibe', 'agent-opencode']);
     expect(checks.every(check => check.status === 'ok')).toBe(true);
     expect(JSON.stringify(checks)).not.toContain('selected');
   });
