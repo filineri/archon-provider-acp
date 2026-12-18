@@ -37,7 +37,7 @@ export const descriptor: ProviderPluginDescriptor = providerPluginDescriptorSche
   protocol: PROVIDER_PLUGIN_PROTOCOL,
   id: 'acp',
   displayName: 'ACP coding agents',
-  version: '0.1.0',
+  version: '0.2.0',
   capabilities,
   credentials: { kind: 'static', specs: [] },
   configSchema: {
