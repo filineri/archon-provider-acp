@@ -1,3 +1,4 @@
+import { PROVIDER_PLUGIN_PROTOCOL } from '@archon/provider-contract/plugin';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -49,7 +50,7 @@ describe('compiled plugin over stdio', () => {
 
   test('descriptor and optional hooks are served by the binary', async () => {
     expect(client.getType()).toBe('acp');
-    expect(client.descriptor.protocol).toBe(4);
+    expect(client.descriptor.protocol).toBe(PROVIDER_PLUGIN_PROTOCOL);
     const models = await client.listModels({ signal: new AbortController().signal });
     expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe']);
     const { checks } = await client.diagnose({ signal: new AbortController().signal });
