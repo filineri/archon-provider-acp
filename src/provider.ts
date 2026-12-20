@@ -410,7 +410,7 @@ export class AcpProvider implements IAgentProvider {
           id: `agent-${id}`,
           label,
           status: 'fail',
-          message: `executable "${spec.command}" not found on PATH or at ${spec.fallback}`,
+          message: `executable "${spec.command}" not found on PATH and ${spec.envVar} is not set to an executable`,
           remedy: `Install ${spec.command} or add it to PATH`,
         });
         continue;

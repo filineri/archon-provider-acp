@@ -16,10 +16,9 @@ The run config `model` field is either `<agent>` or `<agent>/<model-id>`:
 | `goat` | `command-code acp`   | Command Code                   | accepted, no CLI flag forwarded |
 | `vibe` | `vibe-acp`           | Mistral Vibe                   | accepted, no CLI flag forwarded |
 
-Executables are resolved through the inherited `PATH`. When a command is not on `PATH`,
-the plugin falls back to `/home/ta-pilot/.local/bin/agy`,
-`/home/ta-pilot/ta-factory-tools-20261203/bin/command-code`, and
-`/home/ta-pilot/.local/bin/vibe-acp` respectively.
+Executables are resolved through the inherited `PATH`. To point at an executable that is not
+on `PATH`, set `ACP_AGY_BIN`, `ACP_COMMAND_CODE_BIN` or `ACP_VIBE_BIN` to its absolute path;
+when set, the variable wins over `PATH`.
 
 Each agent keeps its own native authentication. The plugin declares no vendor API-key
 credentials (`{ kind: 'static', specs: [] }`), and `checkCredential` starts the agent just
@@ -138,3 +137,7 @@ per agent (executable found and ACP `initialize` answered), without secrets.
 - `src/structured.ts` — schema instruction and JSON extraction/validation
 - `vendor/provider-contract` — vendored `@archon/provider-contract` (copied, not linked)
 - `tests/` — fake ACP agent, unit tests, compiled-binary conformance
+
+## License
+
+MIT, see [LICENSE](LICENSE). `vendor/provider-contract` keeps its own license.

@@ -8,7 +8,8 @@ export interface AgentSpec {
   id: AgentId;
   command: string;
   args: string[];
-  fallback: string;
+  /** Environment variable that may name the executable explicitly. */
+  envVar: string;
   label: string;
 }
 
@@ -17,21 +18,21 @@ export const AGENTS: Record<AgentId, AgentSpec> = {
     id: 'agy',
     command: 'agy',
     args: ['acp'],
-    fallback: '/home/ta-pilot/.local/bin/agy',
+    envVar: 'ACP_AGY_BIN',
     label: 'Antigravity (Gemini)',
   },
   goat: {
     id: 'goat',
     command: 'command-code',
     args: ['acp'],
-    fallback: '/home/ta-pilot/ta-factory-tools-20261203/bin/command-code',
+    envVar: 'ACP_COMMAND_CODE_BIN',
     label: 'Command Code',
   },
   vibe: {
     id: 'vibe',
     command: 'vibe-acp',
     args: [],
-    fallback: '/home/ta-pilot/.local/bin/vibe-acp',
+    envVar: 'ACP_VIBE_BIN',
     label: 'Mistral Vibe',
   },
 };
@@ -76,7 +77,7 @@ function isExecutable(path: string): boolean {
   }
 }
 
-/** Resolve a command through PATH, then the agent's known install location. */
+/** Resolve a command through PATH. */
 export function resolveExecutable(command: string, env: NodeJS.ProcessEnv = process.env): string {
   if (command.includes('/')) return isExecutable(command) ? command : command;
   for (const dir of (env.PATH ?? '').split(delimiter)) {
@@ -87,14 +88,17 @@ export function resolveExecutable(command: string, env: NodeJS.ProcessEnv = proc
   return command;
 }
 
+/** Resolve an agent: the explicit env override first, then PATH. */
 export function resolveAgentExecutable(spec: AgentSpec, env: NodeJS.ProcessEnv): string | undefined {
+  const override = env[spec.envVar]?.trim();
+  if (override) return isExecutable(override) ? override : undefined;
   if (spec.command.includes('/')) return isExecutable(spec.command) ? spec.command : undefined;
   for (const dir of (env.PATH ?? '').split(delimiter)) {
     if (!dir) continue;
     const candidate = join(dir, spec.command);
     if (isExecutable(candidate)) return candidate;
   }
-  return isExecutable(spec.fallback) ? spec.fallback : undefined;
+  return undefined;
 }
 
 const modelFlagCache = new Map<string, boolean>();
@@ -134,7 +138,7 @@ export function buildAgentCommand(
   const executable = resolveAgentExecutable(spec, env);
   if (!executable) {
     throw new MisconfiguredError(
-      `acp: "${spec.command}" was not found on PATH or at ${spec.fallback}`
+      `acp: "${spec.command}" was not found on PATH and ${spec.envVar} is not set to an executable`
     );
   }
   const args = [...spec.args];
