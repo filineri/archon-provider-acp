@@ -505,7 +505,7 @@ export class AcpProvider implements IAgentProvider {
     _resumeSessionId?: string,
     options?: SendQueryOptions
   ): AsyncGenerator<ProviderChunk> {
-    let command: { command: string; args: string[] };
+    let command: { command: string; args: string[]; env?: Record<string, string> };
     try {
       const parsed = parseModel(options?.model);
       command = buildAgentCommand(parsed, this.env);
@@ -521,7 +521,7 @@ export class AcpProvider implements IAgentProvider {
       command: command.command,
       args: command.args,
       cwd,
-      env: this.env,
+      env: command.env ? { ...this.env, ...command.env } : this.env,
       prompt: text,
       schema,
       idleTimeoutMs: this.idleTimeoutMs,
