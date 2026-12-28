@@ -56,22 +56,38 @@ function looseJsonCandidates(text: string): string[] {
   return candidates;
 }
 
+/** Schema keywords that can define or judge a top-level key outside `properties`. */
+const COMPOSING = [
+  '$ref', '$dynamicRef', 'allOf', 'anyOf', 'oneOf', 'not', 'if', 'patternProperties',
+  'dependencies', 'dependentSchemas', 'dependentRequired', 'propertyNames', 'maxProperties',
+];
+
 /**
- * `value` without the top-level keys the schema does not define, when it forbids them. Models
- * copy a key of a nested item (an ask's `artifacts`) next to the answer's own keys. The schema
- * gives such a key no meaning, so nothing Archon could read is lost. Nested values stay as they are.
+ * `value` without the top-level keys the schema does not define, or `undefined` when they may
+ * not be dropped. Models copy a key of a nested item (an ask's `artifacts`) next to the answer's
+ * own keys. Only a plain closed object schema with required keys qualifies: there such a key has
+ * no meaning, and the required keys still have to be the answer's. An echo of the schema (its
+ * own `properties` around the answer) never qualifies; the answer inside it is its own candidate.
  */
-function withoutUndefinedKeys(value: unknown, schema: Record<string, unknown>): unknown {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
-  const properties = schema.properties;
-  if (schema.additionalProperties !== false || schema.patternProperties !== undefined) return value;
-  if (properties === null || typeof properties !== 'object') return value;
+function withoutUndefinedKeys(
+  value: unknown,
+  schema: Record<string, unknown>
+): Record<string, unknown> | undefined {
+  const { properties, required } = schema;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  if (properties === null || typeof properties !== 'object') return undefined;
+  if (schema.additionalProperties !== false || !Array.isArray(required) || required.length === 0)
+    return undefined;
+  if (COMPOSING.some(keyword => Object.hasOwn(schema, keyword))) return undefined;
+  if (Object.hasOwn(value, 'properties') && !Object.hasOwn(properties, 'properties'))
+    return undefined;
   return Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(properties, key)));
 }
 
 /**
  * Extract the last JSON value from a reply and validate it against the requested schema.
- * An answer that is valid but for undefined top-level keys is returned without them.
+ * When no value is valid as it stands, the largest one that is valid but for undefined
+ * top-level keys is returned without them.
  * Returns `undefined` on any other parse or validation failure, leaving the miss to Archon.
  */
 export function structuredOutputFromText(text: string, schema: Record<string, unknown>): unknown {
@@ -82,6 +98,7 @@ export function structuredOutputFromText(text: string, schema: Record<string, un
     return undefined;
   }
   const candidates = [...fencedJsonCandidates(text).reverse(), ...looseJsonCandidates(text)];
+  const values: { value: unknown; length: number }[] = [];
   for (const candidate of candidates) {
     let value: unknown;
     try {
@@ -90,8 +107,11 @@ export function structuredOutputFromText(text: string, schema: Record<string, un
       continue;
     }
     if (validate(value)) return value;
+    values.push({ value, length: candidate.length });
+  }
+  for (const { value } of values.sort((a, b) => b.length - a.length)) {
     const known = withoutUndefinedKeys(value, schema);
-    if (validate(known)) return known;
+    if (known !== undefined && validate(known)) return known;
   }
   return undefined;
 }

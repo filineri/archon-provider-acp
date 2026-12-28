@@ -46,6 +46,45 @@ describe('structuredOutputFromText', () => {
       expect(structuredOutputFromText(fenced(JSON.stringify(bad)), schema)).toBeUndefined();
   });
 
+  test('an object of undefined keys only never passes as an empty answer', () => {
+    const optional = { ...schema, required: [] };
+    const text = fenced('{"error":"failed"}');
+    expect(structuredOutputFromText(text, optional)).toBeUndefined();
+    expect(structuredOutputFromText(text, { ...optional, properties: {} })).toBeUndefined();
+  });
+
+  test('drops nothing when the schema composes others', () => {
+    const composed = { ...schema, allOf: [{ properties: { artifacts: { type: 'string' } } }] };
+    const text = fenced(JSON.stringify({ ...answer, artifacts: [] }));
+    expect(structuredOutputFromText(text, composed)).toBeUndefined();
+  });
+
+  test('prefers the answer inside a closed echo over the echo itself', () => {
+    const typed = {
+      type: 'object',
+      additionalProperties: false,
+      properties: { type: { type: 'string' }, summary: { type: 'string' } },
+      required: ['type'],
+    };
+    const inner = { type: 'fix', summary: 'one', artifacts: [] };
+    const echo = JSON.stringify({ type: 'object', additionalProperties: false, properties: inner });
+    expect(structuredOutputFromText(fenced(echo), typed)).toEqual({ type: 'fix', summary: 'one' });
+  });
+
+  test('prefers the whole answer over a nested item that also fits', () => {
+    const loose = {
+      type: 'object',
+      additionalProperties: false,
+      properties: { summary: { type: 'string' }, items: { type: 'array' } },
+      required: ['summary'],
+    };
+    const value = { summary: 'whole', items: [{ summary: 'part', extra: 1 }], artifacts: [] };
+    expect(structuredOutputFromText(fenced(JSON.stringify(value)), loose)).toEqual({
+      summary: 'whole',
+      items: [{ summary: 'part', extra: 1 }],
+    });
+  });
+
   test('keeps undefined keys when the schema allows them', () => {
     const open = { ...schema, additionalProperties: true };
     const value = { ...answer, extra: 1 };
