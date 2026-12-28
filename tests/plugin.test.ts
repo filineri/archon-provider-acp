@@ -51,8 +51,10 @@ describe('compiled plugin over stdio', () => {
   test('descriptor and optional hooks are served by the binary', async () => {
     expect(client.getType()).toBe('acp');
     expect(client.descriptor.protocol).toBe(PROVIDER_PLUGIN_PROTOCOL);
-    const models = await client.listModels({ signal: new AbortController().signal });
-    expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
+    const listing = { env: {}, signal: new AbortController().signal };
+    const installed = await client.listModels({ ...listing, scope: 'install' });
+    expect(installed.state === 'models' && installed.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
+    expect(await client.listModels({ ...listing, scope: 'user' })).toEqual({ state: 'not_connected' });
     const { checks } = await client.diagnose({ signal: new AbortController().signal });
     expect(checks.every(check => check.status === 'ok')).toBe(true);
   });

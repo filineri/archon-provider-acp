@@ -192,8 +192,10 @@ describe('ACP provider', () => {
   });
 
   test('listModels lists the four agents', async () => {
-    const models = await provider.listModels({ signal: new AbortController().signal });
-    expect(models.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
+    const listing = { env: {}, signal: new AbortController().signal };
+    const installed = await provider.listModels({ ...listing, scope: 'install' });
+    expect(installed.state === 'models' && installed.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
+    expect(await provider.listModels({ ...listing, scope: 'user' })).toEqual({ state: 'not_connected' });
   });
 });
 

@@ -4,7 +4,7 @@ import type {
   ProviderCapabilities,
   ProviderChunk,
   ProviderDiagnostics,
-  ProviderModelList,
+  ProviderModelCatalog,
   ProviderStopReason,
   ResultChunk,
   SendQueryOptions,
@@ -394,16 +394,20 @@ export class AcpProvider implements IAgentProvider {
     return capabilities;
   }
 
-  async listModels(_request: { signal: AbortSignal }): Promise<ProviderModelList> {
+  async listModels(
+    request: Parameters<IAgentProvider['listModels']>[0]
+  ): Promise<ProviderModelCatalog> {
+    // The agents sign in on the host, so a stored user credential connects nothing here.
+    if (request.scope === 'user') return { state: 'not_connected' };
     return {
+      state: 'models',
       models: AGENT_IDS.map(id => ({ id, label: AGENTS[id].label })),
     };
   }
 
-  async diagnose(request: {
-    signal: AbortSignal;
-    assistantConfig?: SendQueryOptions['assistantConfig'];
-  }): Promise<ProviderDiagnostics> {
+  async diagnose(
+    request: Parameters<NonNullable<IAgentProvider['diagnose']>>[0]
+  ): Promise<ProviderDiagnostics> {
     const checks: ProviderDiagnostics['checks'] = [];
     for (const id of AGENT_IDS) {
       const spec = AGENTS[id];

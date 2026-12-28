@@ -9,14 +9,14 @@ export interface FakeAgentEnvironment {
 }
 
 /**
- * Create `agy`, `goat` and `vibe` executables that run the fake ACP agent, then prepend
+ * Create one executable per agent command that runs the fake ACP agent, then prepend
  * their directory to PATH. Production resolution is unchanged: the provider still finds
  * its agent through PATH.
  */
 export function createFakeAgentEnvironment(options: { logFile?: string } = {}): FakeAgentEnvironment {
   const dir = mkdtempSync(join(tmpdir(), 'acp-fake-bin-'));
   const fake = join(import.meta.dir, 'fixtures', 'fake-acp-agent.ts');
-  for (const name of ['agy', 'goat', 'vibe']) {
+  for (const name of ['agy', 'command-code', 'vibe-acp', 'opencode']) {
     const path = join(dir, name);
     writeFileSync(
       path,
