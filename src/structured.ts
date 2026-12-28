@@ -57,8 +57,22 @@ function looseJsonCandidates(text: string): string[] {
 }
 
 /**
+ * `value` without the top-level keys the schema does not define, when it forbids them. Models
+ * copy a key of a nested item (an ask's `artifacts`) next to the answer's own keys. The schema
+ * gives such a key no meaning, so nothing Archon could read is lost. Nested values stay as they are.
+ */
+function withoutUndefinedKeys(value: unknown, schema: Record<string, unknown>): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  const properties = schema.properties;
+  if (schema.additionalProperties !== false || schema.patternProperties !== undefined) return value;
+  if (properties === null || typeof properties !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(properties, key)));
+}
+
+/**
  * Extract the last JSON value from a reply and validate it against the requested schema.
- * Returns `undefined` on any parse or validation failure, leaving the miss to Archon.
+ * An answer that is valid but for undefined top-level keys is returned without them.
+ * Returns `undefined` on any other parse or validation failure, leaving the miss to Archon.
  */
 export function structuredOutputFromText(text: string, schema: Record<string, unknown>): unknown {
   let validate: ReturnType<typeof ajv.compile>;
@@ -76,15 +90,21 @@ export function structuredOutputFromText(text: string, schema: Record<string, un
       continue;
     }
     if (validate(value)) return value;
+    const known = withoutUndefinedKeys(value, schema);
+    if (validate(known)) return known;
   }
   return undefined;
 }
 
 export function structuredOutputInstruction(schema: Record<string, unknown>): string {
+  const properties = schema.properties;
+  const keys = properties !== null && typeof properties === 'object' ? Object.keys(properties) : [];
   return [
     '## Structured output',
     'End your answer with ONLY one JSON object matching this JSON Schema, inside a ```json fenced block.',
     'Do not add any text after the closing fence.',
+    'Give the answer itself, not the schema with values in it: no "type", no "properties" wrapper.',
+    ...(keys.length > 0 ? [`Its top-level keys are exactly: ${keys.join(', ')}.`] : []),
     '```json',
     JSON.stringify(schema),
     '```',
