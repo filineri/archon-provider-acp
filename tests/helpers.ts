@@ -16,7 +16,7 @@ export interface FakeAgentEnvironment {
 export function createFakeAgentEnvironment(options: { logFile?: string } = {}): FakeAgentEnvironment {
   const dir = mkdtempSync(join(tmpdir(), 'acp-fake-bin-'));
   const fake = join(import.meta.dir, 'fixtures', 'fake-acp-agent.ts');
-  for (const name of ['agy', 'command-code', 'vibe-acp', 'opencode']) {
+  for (const name of ['agy', 'command-code', 'vibe-acp', 'opencode', 'atomcode']) {
     const path = join(dir, name);
     writeFileSync(
       path,

@@ -53,7 +53,7 @@ describe('compiled plugin over stdio', () => {
     expect(client.descriptor.protocol).toBe(PROVIDER_PLUGIN_PROTOCOL);
     const listing = { env: {}, signal: new AbortController().signal };
     const installed = await client.listModels({ ...listing, scope: 'install' });
-    expect(installed.state === 'models' && installed.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
+    expect(installed.state === 'models' && installed.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode', 'atomcode']);
     expect(await client.listModels({ ...listing, scope: 'user' })).toEqual({ state: 'not_connected' });
     const { checks } = await client.diagnose({ signal: new AbortController().signal });
     expect(checks.every(check => check.status === 'ok')).toBe(true);

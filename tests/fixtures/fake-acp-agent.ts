@@ -200,7 +200,26 @@ lines.on('line', line => {
         return;
       }
       if (method === 'session/new') {
-        respond(id, { sessionId: 'fake-session-1' });
+        respond(id, {
+          sessionId: 'fake-session-1',
+          configOptions: [
+            {
+              id: 'model',
+              name: 'Model',
+              category: 'model',
+              type: 'select',
+              currentValue: 'main',
+              options: [
+                { value: 'main', name: 'Main' },
+                { value: 'fast', name: 'Fast Model' },
+              ],
+            },
+          ],
+        });
+        return;
+      }
+      if (method === 'session/set_config_option') {
+        respond(id, { configOptions: [] });
         return;
       }
       if (method === 'session/prompt') {

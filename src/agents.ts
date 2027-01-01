@@ -1,8 +1,9 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
-export type AgentId = 'agy' | 'goat' | 'vibe' | 'opencode';
+export type AgentId = 'agy' | 'goat' | 'vibe' | 'opencode' | 'atomcode';
 
 export interface AgentSpec {
   id: AgentId;
@@ -41,6 +42,13 @@ export const AGENTS: Record<AgentId, AgentSpec> = {
     fallback: '/home/ta-pilot/ta-factory-tools-20261203/opencode/bin/opencode',
     label: 'OpenCode',
   },
+  atomcode: {
+    id: 'atomcode',
+    command: 'atomcode',
+    args: ['acp'],
+    fallback: join(homedir(), '.local/bin/atomcode'),
+    label: 'AtomCode',
+  },
 };
 
 export const AGENT_IDS = Object.keys(AGENTS) as AgentId[];
@@ -60,14 +68,14 @@ export interface ParsedModel {
 export function parseModel(model: string | undefined): ParsedModel {
   const trimmed = model?.trim();
   if (!trimmed) {
-    throw new MisconfiguredError('acp: run config "model" is required (agy, goat, vibe, opencode, or <agent>/<model-id>)');
+    throw new MisconfiguredError('acp: run config "model" is required (agy, goat, vibe, opencode, atomcode, or <agent>/<model-id>)');
   }
   const slash = trimmed.indexOf('/');
   const agent = slash === -1 ? trimmed : trimmed.slice(0, slash);
   const modelId = slash === -1 ? undefined : trimmed.slice(slash + 1) || undefined;
   if (!Object.hasOwn(AGENTS, agent)) {
     throw new MisconfiguredError(
-      `acp: unknown agent "${agent}" in model "${trimmed}" (expected agy, goat, vibe or opencode)`
+      `acp: unknown agent "${agent}" in model "${trimmed}" (expected agy, goat, vibe, opencode or atomcode)`
     );
   }
   return { agent: agent as AgentId, modelId };
@@ -133,8 +141,8 @@ export interface AgentCommand {
   /** Extra environment for the agent process (e.g. the OpenCode model id). */
   env?: Record<string, string>;
   /**
-   * Model to select over ACP after session/new (agy has no `acp --model` flag: without this the
-   * requested model is silently dropped and agy runs its default Gemini model).
+   * Model to select over ACP after session/new (agy and atomcode have no `acp --model` flag:
+   * without this the requested model is silently dropped and the agent runs its default model).
    */
   sessionModel?: string;
 }
@@ -157,6 +165,7 @@ export function buildAgentCommand(
     if (supportsModelFlag(executable, env)) args.push('--model', parsed.modelId);
     else sessionModel = parsed.modelId;
   }
+  if (parsed.agent === 'atomcode') sessionModel = parsed.modelId;
   // OpenCode reads its model from config; ~/.config/opencode/opencode.jsonc maps "model" to {env:OPENCODE_MODEL}.
   if (parsed.agent === 'opencode' && parsed.modelId) {
     return { command: executable, args, spec, env: { OPENCODE_MODEL: parsed.modelId } };
@@ -165,7 +174,7 @@ export function buildAgentCommand(
 }
 
 /**
- * Resolve a requested agy model (id such as "claude-sonnet-5-5-medium" or display name such as
+ * Resolve a requested model (id such as "claude-sonnet-5-5-medium" or display name such as
  * "Claude Sonnet 5.5 (Medium)") against the models a session/new response offers. Fails closed:
  * running the agent's default model instead of the one asked for spends the wrong quota.
  */
@@ -180,7 +189,32 @@ export function resolveSessionModel(requested: string, sessionNew: unknown): str
   );
   if (!hit) {
     const offered = list.map(m => String(m?.name ?? m?.modelId)).join(', ') || 'none';
-    throw new MisconfiguredError(`acp: agy model "${requested}" is not offered by this session (available: ${offered})`);
+    throw new MisconfiguredError(`acp: model "${requested}" is not offered by this session (available: ${offered})`);
   }
   return hit.modelId as string;
+}
+
+/**
+ * The ACP request that selects a model in a new session. Agents that list `models` take
+ * session/set_model; agents that offer a `model` config option instead (atomcode) take
+ * session/set_config_option. Both fail closed when the model is not offered.
+ */
+export function sessionModelRequest(
+  requested: string,
+  sessionNew: unknown
+): { method: string; params: Record<string, string> } {
+  const session = sessionNew as { models?: unknown; configOptions?: unknown } | undefined;
+  const configOptions = Array.isArray(session?.configOptions)
+    ? (session.configOptions as Array<{ id?: unknown; category?: unknown; options?: unknown }>)
+    : [];
+  const option = session?.models ? undefined : configOptions.find(o => o?.category === 'model');
+  if (typeof option?.id !== 'string') {
+    return { method: 'session/set_model', params: { modelId: resolveSessionModel(requested, sessionNew) } };
+  }
+  const choices = Array.isArray(option.options)
+    ? (option.options as Array<{ value?: unknown; name?: unknown }>)
+    : [];
+  const availableModels = choices.map(choice => ({ modelId: choice?.value, name: choice?.name }));
+  const value = resolveSessionModel(requested, { models: { availableModels } });
+  return { method: 'session/set_config_option', params: { configId: option.id, value } };
 }
