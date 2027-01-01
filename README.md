@@ -15,11 +15,12 @@ The run config `model` field is either `<agent>` or `<agent>/<model-id>`:
 | `agy`  | `agy acp`            | Antigravity CLI (Gemini)       | passed as `--model <id>` only when `agy acp --help` advertises that flag |
 | `goat` | `command-code acp`   | Command Code                   | accepted, no CLI flag forwarded |
 | `vibe` | `vibe-acp`           | Mistral Vibe                   | accepted, no CLI flag forwarded |
+| `atomcode` | `atomcode acp`   | AtomCode                       | selected over ACP; the turn fails if the session does not offer it |
 
 Executables are resolved through the inherited `PATH`. When a command is not on `PATH`,
 the plugin falls back to `/home/ta-pilot/.local/bin/agy`,
 `/home/ta-pilot/ta-factory-tools-20261203/bin/command-code`, and
-`/home/ta-pilot/.local/bin/vibe-acp` respectively.
+`/home/ta-pilot/.local/bin/vibe-acp` respectively, and to `~/.local/bin/atomcode` for AtomCode.
 
 Each agent keeps its own native authentication. The plugin declares no vendor API-key
 credentials (`{ kind: 'static', specs: [] }`), and `checkCredential` starts the agent just
@@ -44,6 +45,8 @@ model: agy/gemini-2.5-pro
 ```
 
 The model id is only forwarded when the agent's ACP subcommand advertises a matching flag.
+For `atomcode`, it is one of the models the ACP session offers, by id or display name: the
+providers configured in AtomCode's `config.toml`.
 
 ## Build
 
@@ -125,7 +128,7 @@ Declared, and only what is enforced:
 - `structuredOutput: 'best-effort'`, `requiresAllPropertiesRequired: false`
 - `tokenReporting: true`, `stopReasonReporting: true`
 
-Optional hooks: `listModels` lists `agy`, `goat`, and `vibe`; `diagnose` reports one check
+Optional hooks: `listModels` lists every agent; `diagnose` reports one check
 per agent (executable found and ACP `initialize` answered), without secrets.
 
 ## Layout

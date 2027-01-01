@@ -17,7 +17,7 @@ import {
   buildAgentCommand,
   parseModel,
   resolveAgentExecutable,
-  resolveSessionModel,
+  sessionModelRequest,
   type AgentId,
 } from './agents';
 import {
@@ -181,8 +181,8 @@ class AcpTurn {
       if (this.cancelled) return;
 
       if (this.options.sessionModel) {
-        const modelId = resolveSessionModel(this.options.sessionModel, created);
-        await client.request('session/set_model', { sessionId, modelId }, SESSION_NEW_TIMEOUT_MS);
+        const { method, params } = sessionModelRequest(this.options.sessionModel, created);
+        await client.request(method, { sessionId, ...params }, SESSION_NEW_TIMEOUT_MS);
         if (this.cancelled) return;
       }
 

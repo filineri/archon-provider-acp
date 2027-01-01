@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { runProviderConformance } from '@archon/provider-contract/conformance';
 import type { ProviderChunk } from '@archon/provider-contract';
 import { AcpProvider } from '../src/provider';
-import { resolveSessionModel } from '../src/agents';
+import { resolveSessionModel, sessionModelRequest } from '../src/agents';
 import { createFakeAgentEnvironment, tempDir, type FakeAgentEnvironment } from './helpers';
 
 const schema = {
@@ -186,15 +186,15 @@ describe('ACP provider', () => {
 
   test('diagnose checks each agent without starting a session', async () => {
     const { checks } = await provider.diagnose({ signal: new AbortController().signal });
-    expect(checks.map(check => check.id)).toEqual(['agent-agy', 'agent-goat', 'agent-vibe', 'agent-opencode']);
+    expect(checks.map(check => check.id)).toEqual(['agent-agy', 'agent-goat', 'agent-vibe', 'agent-opencode', 'agent-atomcode']);
     expect(checks.every(check => check.status === 'ok')).toBe(true);
     expect(JSON.stringify(checks)).not.toContain('selected');
   });
 
-  test('listModels lists the four agents', async () => {
+  test('listModels lists every agent', async () => {
     const listing = { env: {}, signal: new AbortController().signal };
     const installed = await provider.listModels({ ...listing, scope: 'install' });
-    expect(installed.state === 'models' && installed.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode']);
+    expect(installed.state === 'models' && installed.models.map(model => model.id)).toEqual(['agy', 'goat', 'vibe', 'opencode', 'atomcode']);
     expect(await provider.listModels({ ...listing, scope: 'user' })).toEqual({ state: 'not_connected' });
   });
 });
@@ -260,5 +260,53 @@ describe('agy model selection over ACP', () => {
   });
   test('fails closed when the model is not offered instead of running the default', () => {
     expect(() => resolveSessionModel('Claude Opus 9', offered)).toThrow(/not offered/);
+  });
+});
+
+describe('atomcode model selection over ACP', () => {
+  async function run(model: string): Promise<{ chunks: ProviderChunk[]; methods: string[] }> {
+    const logFile = join(tmpdir(), `acp-atomcode-${Date.now()}.log`);
+    const logged = createFakeAgentEnvironment({ logFile });
+    try {
+      const selecting = new AcpProvider({ env: logged.env, idleTimeoutMs: 3_000 });
+      const chunks = await Array.fromAsync(selecting.sendQuery('text', cwd, undefined, { model }));
+      return { chunks, methods: readFileSync(logFile, 'utf8').trim().split('\n') };
+    } finally {
+      logged.cleanup();
+      rmSync(logFile, { force: true });
+    }
+  }
+
+  test('selects the model through its config option before the prompt', async () => {
+    const { chunks, methods } = await run('atomcode/fast');
+    expect(methods).toEqual(['initialize', 'session/new', 'session/set_config_option', 'session/prompt']);
+    expect(chunks.at(-1)).toEqual({ type: 'settled' });
+  });
+  test('keeps the configured default without a model id', async () => {
+    const { methods } = await run('atomcode');
+    expect(methods).toEqual(['initialize', 'session/new', 'session/prompt']);
+  });
+  test('sends no prompt when the model is not offered', async () => {
+    const { chunks, methods } = await run('atomcode/missing');
+    expect(methods).toEqual(['initialize', 'session/new']);
+    const result = chunks.find(chunk => chunk.type === 'result');
+    expect(result?.type === 'result' && result.failure?.class).toBe('misconfigured');
+  });
+  test('resolves a display name to the option value', () => {
+    const configOptions = [
+      { id: 'mode', category: 'mode', options: [{ value: 'fast', name: 'Fast Model' }] },
+      { id: 'llm', category: 'model', options: [{ value: 'fast', name: 'Fast Model' }] },
+    ];
+    expect(sessionModelRequest('Fast Model', { configOptions })).toEqual({
+      method: 'session/set_config_option',
+      params: { configId: 'llm', value: 'fast' },
+    });
+  });
+  test('an agent that lists models keeps session/set_model', () => {
+    const session = {
+      models: { availableModels: [{ modelId: 'a', name: 'A' }] },
+      configOptions: [{ id: 'model', category: 'model', options: [{ value: 'b', name: 'B' }] }],
+    };
+    expect(sessionModelRequest('a', session)).toEqual({ method: 'session/set_model', params: { modelId: 'a' } });
   });
 });
