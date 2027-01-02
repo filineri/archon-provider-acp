@@ -67,6 +67,29 @@ describe('ACP provider', () => {
     expect(chunks[4]).toEqual({ type: 'settled' });
   });
 
+  test('reports the agy quota notice as quota_exhausted with its reset time', async () => {
+    const before = Date.now();
+    const chunks = await collect('quota-notice', { outputFormat: { type: 'json_schema', schema } });
+    const result = chunks.find(chunk => chunk.type === 'result');
+    if (result?.type !== 'result') throw new Error('expected result');
+    expect(result.isError).toBe(true);
+    expect(result.failure?.class).toBe('quota_exhausted');
+    expect(result.structuredOutput).toBeUndefined();
+    const wait = Date.parse(result.failure?.resetAt ?? '') - before;
+    const expected = ((2 * 60 + 40) * 60 + 26) * 1000;
+    expect(wait).toBeGreaterThanOrEqual(expected);
+    expect(wait).toBeLessThan(expected + 10_000);
+  });
+
+  test('an answer that quotes the notice is still an answer, and only agy is read this way', async () => {
+    const quoted = (await collect('quota-quoted')).find(chunk => chunk.type === 'result');
+    if (quoted?.type !== 'result') throw new Error('expected result');
+    expect(quoted.failure).toBeUndefined();
+    const other = (await collect('quota-notice', { model: 'vibe' })).find(chunk => chunk.type === 'result');
+    if (other?.type !== 'result') throw new Error('expected result');
+    expect(other.failure).toBeUndefined();
+  });
+
   test('maps tool calls and closes an interrupted call as cancelled', async () => {
     const chunks = await collect('tool');
     const calls = chunks.filter(

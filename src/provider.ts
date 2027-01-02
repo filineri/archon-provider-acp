@@ -28,7 +28,7 @@ import {
   withAbort,
 } from './acp/client';
 import { acpStopReason, contentText, toolOutput, usageTokens } from './acp/mapping';
-import { classifyFailure } from './failure';
+import { agyQuotaFailure, classifyFailure } from './failure';
 import { structuredOutputFromText, structuredOutputInstruction } from './structured';
 
 const DEFAULT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -114,6 +114,7 @@ class AcpTurn {
   private messageBlock = '';
   private thoughtBlock = '';
   private assistantText = '';
+  private lastMessageChunk = '';
   private readonly startedTools = new Set<string>();
   private readonly openTools = new Set<string>();
 
@@ -128,6 +129,7 @@ class AcpTurn {
       schema?: Record<string, unknown>;
       idleTimeoutMs: number;
       sessionModel?: string;
+      agy?: boolean;
       resumeSessionId?: string;
     }
   ) {}
@@ -293,7 +295,11 @@ class AcpTurn {
       result.isError = true;
       result.failure = { class: 'unknown', evidence: 'stopReason: refusal' };
     }
-    if (this.options.schema && this.assistantText) {
+    const quota = this.options.agy ? agyQuotaFailure(this.lastMessageChunk) : undefined;
+    if (quota) {
+      result.isError = true;
+      result.failure = quota;
+    } else if (this.options.schema && this.assistantText) {
       const output = structuredOutputFromText(this.assistantText, this.options.schema);
       if (output !== undefined) result.structuredOutput = output;
     }
@@ -342,6 +348,7 @@ class AcpTurn {
         const text = contentText(update.content);
         if (text) {
           this.assistantText += text;
+          this.lastMessageChunk = text;
           this.messageBlock += text;
         }
         return;
@@ -603,6 +610,7 @@ export class AcpProvider implements IAgentProvider {
       schema,
       idleTimeoutMs: this.idleTimeoutMs,
       sessionModel: command.sessionModel,
+      agy: parseModel(options?.model).agent === 'agy',
       resumeSessionId,
     });
 
