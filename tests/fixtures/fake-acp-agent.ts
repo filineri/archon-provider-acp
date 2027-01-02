@@ -193,7 +193,12 @@ lines.on('line', line => {
       if (method === 'initialize') {
         respond(id, {
           protocolVersion: 1,
-          agentCapabilities: {},
+          agentCapabilities:
+            process.env.FAKE_ACP_RESUME === 'resume'
+              ? { sessionCapabilities: { resume: {} } }
+              : process.env.FAKE_ACP_RESUME === 'load'
+                ? { loadSession: true }
+                : {},
           authMethods: [],
           agentInfo: { name: 'fake-acp-agent', version: '1' },
         });
@@ -201,6 +206,18 @@ lines.on('line', line => {
       }
       if (method === 'session/new') {
         respond(id, { sessionId: 'fake-session-1' });
+        return;
+      }
+      if (method === 'session/resume' || method === 'session/load') {
+        const params = (message.params ?? {}) as Record<string, unknown>;
+        if (params.sessionId === 'gone') respondError(id, -32002, 'Resource not found', {});
+        else if (params.sessionId === 'broken') respondError(id, -32603, 'Internal error', {});
+        else {
+          if (method === 'session/load') {
+            update(String(params.sessionId), { sessionUpdate: 'agent_message_chunk', content: block('OLD ANSWER') });
+          }
+          respond(id, {});
+        }
         return;
       }
       if (method === 'session/prompt') {
