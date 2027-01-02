@@ -43,14 +43,16 @@ describe('ACP provider', () => {
   test('maps a text turn and usage, then settles', async () => {
     const chunks = await collect('text');
     expect(chunks.map(chunk => chunk.type)).toEqual([
+      'session',
       'agent_thought_chunk',
       'agent_message_chunk',
       'result',
       'settled',
     ]);
-    expect(chunks[0]).toEqual({ type: 'agent_thought_chunk', text: 'thinking' });
-    expect(chunks[1]).toEqual({ type: 'agent_message_chunk', text: 'PONG' });
-    const result = chunks[2];
+    expect(chunks[0]).toEqual({ type: 'session', sessionId: 'fake-session-1' });
+    expect(chunks[1]).toEqual({ type: 'agent_thought_chunk', text: 'thinking' });
+    expect(chunks[2]).toEqual({ type: 'agent_message_chunk', text: 'PONG' });
+    const result = chunks[3];
     if (result.type !== 'result') throw new Error('expected result');
     expect(result.text).toBe('PONG');
     expect(result.stopReason).toBe('end_turn');
@@ -62,7 +64,7 @@ describe('ACP provider', () => {
       cacheWrite: 0,
     });
     expect(result.failure).toBeUndefined();
-    expect(chunks[3]).toEqual({ type: 'settled' });
+    expect(chunks[4]).toEqual({ type: 'settled' });
   });
 
   test('maps tool calls and closes an interrupted call as cancelled', async () => {
@@ -224,6 +226,45 @@ describe('provider conformance (in process)', () => {
       ],
     });
     expect(failures).toEqual([]);
+  });
+});
+
+describe('continuing an earlier session', () => {
+  const turn = async (support: string, sessionId: string): Promise<ProviderChunk[]> =>
+    await Array.fromAsync(
+      new AcpProvider({ env: { ...fake.env, FAKE_ACP_RESUME: support }, idleTimeoutMs: 3_000 }).sendQuery(
+        'text',
+        cwd,
+        sessionId,
+        { model: 'agy' }
+      )
+    );
+
+  for (const support of ['resume', 'load']) {
+    test(`reopens the session with session/${support} and keeps its id`, async () => {
+      const chunks = await turn(support, 'earlier');
+      expect(chunks[0]).toEqual({ type: 'session', sessionId: 'earlier' });
+      const result = chunks.find(chunk => chunk.type === 'result');
+      expect(result).toMatchObject({ sessionId: 'earlier', text: 'PONG' });
+      expect(JSON.stringify(chunks)).not.toContain('OLD ANSWER');
+    });
+  }
+
+  for (const [name, support, sessionId] of [
+    ['the session no longer exists', 'resume', 'gone'],
+    ['the agent cannot resume at all', 'none', 'earlier'],
+  ]) {
+    test(`reports sessionNotFound when ${name}`, async () => {
+      const chunks = await turn(support, sessionId);
+      expect(chunks.map(chunk => chunk.type)).toEqual(['result', 'settled']);
+      expect(chunks[0]).toMatchObject({ isError: true, sessionNotFound: true });
+    });
+  }
+
+  test('any other resume error stays an ordinary failure', async () => {
+    const result = (await turn('resume', 'broken')).find(chunk => chunk.type === 'result');
+    expect(result).toMatchObject({ isError: true });
+    expect(result).not.toHaveProperty('sessionNotFound');
   });
 });
 

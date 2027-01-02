@@ -7,7 +7,7 @@ import {
 
 export const capabilities: ProviderCapabilities = {
   backgroundWork: 'unobserved',
-  sessionResume: false,
+  sessionResume: true,
   sessionFork: false,
   turnMessages: false,
   mcp: false,
@@ -37,7 +37,7 @@ export const descriptor: ProviderPluginDescriptor = providerPluginDescriptorSche
   protocol: PROVIDER_PLUGIN_PROTOCOL,
   id: 'acp',
   displayName: 'ACP coding agents',
-  version: '0.3.1',
+  version: '0.4.0',
   capabilities,
   credentials: { kind: 'static', specs: [] },
   configSchema: {

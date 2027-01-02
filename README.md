@@ -119,7 +119,9 @@ Declared, and only what is enforced:
 
 - `backgroundWork: 'unobserved'` — one agent process per turn; delegated work it starts is
   not given a lifecycle
-- `sessionResume: false`, `sessionFork: false`
+- `sessionResume: true` — through ACP `session/resume`, or `session/load` when that is all the agent
+  offers. An agent that offers neither, or no longer has the session, answers `sessionNotFound`
+  before any model work and the engine starts a fresh session. `sessionFork: false`
 - `mcp`, `hooks`, `skills`, `plugins`, `agents`, `toolRestrictions`, `envInjection`,
   `costControl`, `costReporting`, `settingSources`, `nativeTools`, `containerExec`: `false`
 - `structuredOutput: 'best-effort'`, `requiresAllPropertiesRequired: false`

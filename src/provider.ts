@@ -37,6 +37,8 @@ const SESSION_NEW_TIMEOUT_MS = 30_000;
 const CREDENTIAL_TIMEOUT_MS = 10_000;
 const DIAGNOSE_TIMEOUT_MS = 5_000;
 const CANCEL_GRACE_MS = 5_000;
+/** ACP / JSON-RPC code for a resource, such as a session, that does not exist. */
+const RESOURCE_NOT_FOUND = -32002;
 
 const INITIALIZE_PARAMS = {
   protocolVersion: 1,
@@ -108,6 +110,7 @@ class AcpTurn {
   private sessionId: string | undefined;
   private cancelled = false;
   private cancelTimer: ReturnType<typeof setTimeout> | undefined;
+  private replaying = false;
   private messageBlock = '';
   private thoughtBlock = '';
   private assistantText = '';
@@ -125,6 +128,7 @@ class AcpTurn {
       schema?: Record<string, unknown>;
       idleTimeoutMs: number;
       sessionModel?: string;
+      resumeSessionId?: string;
     }
   ) {}
 
@@ -167,18 +171,24 @@ class AcpTurn {
       this.client = client;
       if (this.cancelled) return;
 
-      await client.request('initialize', INITIALIZE_PARAMS, INITIALIZE_TIMEOUT_MS);
+      const initialized = asRecord(
+        await client.request('initialize', INITIALIZE_PARAMS, INITIALIZE_TIMEOUT_MS)
+      );
       if (this.cancelled) return;
 
-      const created = asRecord(
-        await client.request('session/new', { cwd: this.options.cwd, mcpServers: [] }, SESSION_NEW_TIMEOUT_MS)
-      );
-      const sessionId = created?.sessionId;
-      if (typeof sessionId !== 'string' || !sessionId) {
-        throw new Error('agent session/new returned no sessionId');
-      }
-      this.sessionId = sessionId;
+      const opened = this.options.resumeSessionId
+        ? await this.resumeSession(client, initialized, this.options.resumeSessionId)
+        : await this.newSession(client);
       if (this.cancelled) return;
+      if (!opened) {
+        this.pushSessionNotFound();
+        await this.shutdown();
+        if (!this.cancelled) this.options.queue.push({ type: 'settled' });
+        return;
+      }
+      const { sessionId, created } = opened;
+      this.sessionId = sessionId;
+      this.options.queue.push({ type: 'session', sessionId });
 
       if (this.options.sessionModel) {
         const modelId = resolveSessionModel(this.options.sessionModel, created);
@@ -211,6 +221,60 @@ class AcpTurn {
     }
   }
 
+  private async newSession(
+    client: AcpClient
+  ): Promise<{ sessionId: string; created: Record<string, unknown> | undefined }> {
+    const created = asRecord(
+      await client.request('session/new', { cwd: this.options.cwd, mcpServers: [] }, SESSION_NEW_TIMEOUT_MS)
+    );
+    const sessionId = created?.sessionId;
+    if (typeof sessionId !== 'string' || !sessionId) {
+      throw new Error('agent session/new returned no sessionId');
+    }
+    return { sessionId, created };
+  }
+
+  /**
+   * Reopen an earlier session before any model work. Undefined means this agent cannot continue
+   * it: the agent does not offer resume or load, or it answered "resource not found" (-32002).
+   * The engine then retries once on a fresh session. Any other error is a real failure.
+   */
+  private async resumeSession(
+    client: AcpClient,
+    initialized: Record<string, unknown> | undefined,
+    sessionId: string
+  ): Promise<{ sessionId: string; created: Record<string, unknown> | undefined } | undefined> {
+    const agent = asRecord(initialized?.agentCapabilities);
+    const method = asRecord(asRecord(agent?.sessionCapabilities)?.resume)
+      ? 'session/resume'
+      : agent?.loadSession === true
+        ? 'session/load'
+        : undefined;
+    if (!method) return undefined;
+    // session/load replays the old conversation as updates: they belong to the earlier turn.
+    this.replaying = true;
+    try {
+      const created = asRecord(
+        await client.request(method, { sessionId, cwd: this.options.cwd, mcpServers: [] }, SESSION_NEW_TIMEOUT_MS)
+      );
+      return { sessionId, created };
+    } catch (error) {
+      if (asRecord(error)?.code === RESOURCE_NOT_FOUND) return undefined;
+      throw error;
+    } finally {
+      this.replaying = false;
+    }
+  }
+
+  private pushSessionNotFound(): void {
+    this.options.queue.push({
+      type: 'result',
+      isError: true,
+      sessionNotFound: true,
+      failure: { class: 'unknown', evidence: 'the agent cannot continue this session' },
+    });
+  }
+
   dispose(): void {
     if (this.cancelTimer) clearTimeout(this.cancelTimer);
     this.cancelTimer = undefined;
@@ -220,7 +284,7 @@ class AcpTurn {
   private pushResult(response: Record<string, unknown> | undefined, stopReason?: ProviderStopReason): void {
     this.flushText();
     this.closeOpenTools();
-    const result: ResultChunk = { type: 'result' };
+    const result: ResultChunk = { type: 'result', ...(this.sessionId ? { sessionId: this.sessionId } : {}) };
     if (this.assistantText) result.text = this.assistantText;
     if (stopReason) result.stopReason = stopReason;
     const { tokens } = usageTokens(response?.usage);
@@ -263,6 +327,7 @@ class AcpTurn {
   }
 
   private onNotification(method: string, params: unknown): void {
+    if (this.replaying) return;
     if (method !== 'session/update') {
       this.options.queue.push({ type: 'heartbeat' });
       return;
@@ -514,7 +579,7 @@ export class AcpProvider implements IAgentProvider {
   async *sendQuery(
     prompt: string,
     cwd: string,
-    _resumeSessionId?: string,
+    resumeSessionId?: string,
     options?: SendQueryOptions
   ): AsyncGenerator<ProviderChunk> {
     let command: { command: string; args: string[]; env?: Record<string, string>; sessionModel?: string };
@@ -538,6 +603,7 @@ export class AcpProvider implements IAgentProvider {
       schema,
       idleTimeoutMs: this.idleTimeoutMs,
       sessionModel: command.sessionModel,
+      resumeSessionId,
     });
 
     const signal = options?.abortSignal;
