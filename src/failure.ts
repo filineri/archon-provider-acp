@@ -110,3 +110,25 @@ export function classifyFailure(error: unknown): ProviderFailure {
 
   return { class: 'unknown', evidence: evidence() };
 }
+
+/**
+ * agy reports a spent usage window as an ordinary message that closes a turn ending in
+ * `end_turn`, with no error code. Only that exact sentence, alone in the last message chunk,
+ * counts: an answer that quotes it is not a refusal. The stated wait becomes `resetAt`, so the
+ * engine can hold the run until the window reopens instead of judging the notice as an answer.
+ */
+const AGY_QUOTA_NOTICE =
+  /^\s*(?:\u26a0\ufe0f?\s+)?Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in ((?:\d+[dhms])+)\.\s*$/u;
+const UNIT_MS: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 };
+
+export function agyQuotaFailure(lastMessageChunk: string, now = Date.now()): ProviderFailure | undefined {
+  const wait = AGY_QUOTA_NOTICE.exec(lastMessageChunk)?.[1];
+  if (!wait) return undefined;
+  let ms = 0;
+  for (const [, amount, unit] of wait.matchAll(/(\d+)([dhms])/g)) ms += Number(amount) * (UNIT_MS[unit] ?? 0);
+  return {
+    class: 'quota_exhausted',
+    resetAt: new Date(now + ms).toISOString(),
+    evidence: lastMessageChunk.trim(),
+  };
+}

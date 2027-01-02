@@ -90,6 +90,18 @@ async function handlePrompt(id: string | number, sessionId: string, prompt: stri
     respondError(id, -32001, 'HTTP 401 Unauthorized', { status: 401 });
     return;
   }
+  if (prompt.includes('quota-notice') || prompt.includes('quota-quoted')) {
+    const notice =
+      '\n\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h40m26s.\n';
+    if (prompt.includes('quota-notice')) {
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: block('partial work') });
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: block(notice) });
+    } else {
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: block(`The log says: ${notice}`) });
+    }
+    finish(id, false);
+    return;
+  }
   if (prompt.includes('structured-invalid')) {
     update(sessionId, {
       sessionUpdate: 'agent_message_chunk',

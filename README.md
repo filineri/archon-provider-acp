@@ -107,7 +107,9 @@ success. A miss leaves the field out for Archon to handle.
 Failures use the contract's typed classes from structured signals (JSON-RPC error codes,
 HTTP/gRPC status fields, exit codes): `auth`, `rate_limited`, `quota_exhausted`,
 `overloaded`, `transient`, `misconfigured`, `unknown`. Free prose is not matched except for
-the explicit vendor codes `RESOURCE_EXHAUSTED`, `usage limit`, and `HTTP 401`/`403`.
+the explicit vendor codes `RESOURCE_EXHAUSTED`, `usage limit`, and `HTTP 401`/`403`, and for
+agy's own quota notice when it is the whole last message of a turn: that becomes
+`quota_exhausted` with `resetAt`, so Archon pauses the run until the window reopens.
 
 Cancellation sends `session/cancel`, waits up to five seconds, then kills the agent's
 process group; a cancelled turn never emits `settled`. An idle watchdog fails a turn when
