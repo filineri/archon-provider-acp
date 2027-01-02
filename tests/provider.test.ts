@@ -6,6 +6,7 @@ import { runProviderConformance } from '@archon/provider-contract/conformance';
 import type { ProviderChunk } from '@archon/provider-contract';
 import { AcpProvider } from '../src/provider';
 import { resolveSessionModel } from '../src/agents';
+import { agyQuotaFailure } from '../src/failure';
 import { createFakeAgentEnvironment, tempDir, type FakeAgentEnvironment } from './helpers';
 
 const schema = {
@@ -85,6 +86,9 @@ describe('ACP provider', () => {
     const quoted = (await collect('quota-quoted')).find(chunk => chunk.type === 'result');
     if (quoted?.type !== 'result') throw new Error('expected result');
     expect(quoted.failure).toBeUndefined();
+    const notice = 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h.';
+    expect(agyQuotaFailure(`> ${notice}`)).toBeUndefined();
+    expect(agyQuotaFailure(`\n\u26a0 ${notice}\n`, 0)?.resetAt).toBe('1970-01-01T01:00:00.000Z');
     const other = (await collect('quota-notice', { model: 'vibe' })).find(chunk => chunk.type === 'result');
     if (other?.type !== 'result') throw new Error('expected result');
     expect(other.failure).toBeUndefined();
